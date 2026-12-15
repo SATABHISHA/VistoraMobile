@@ -56,6 +56,19 @@ class MrSettings {
       'hq': MrExpenseDutySettings(),
       'ex_hq': MrExpenseDutySettings(),
       'outstation': MrExpenseDutySettings(),
+      'miscellaneous': MrExpenseDutySettings(
+        fields: {
+          'area_covered': false,
+          'mode_of_travel': false,
+          'travel_from': false,
+          'travel_to': false,
+          'distance_km': false,
+          'fare_amount': false,
+          'courier_charges': false,
+          'other_doctor_expenses': true,
+          'remarks': true,
+        },
+      ),
     },
   });
 
@@ -80,9 +93,10 @@ class MrSettings {
     restrictEmployeeSupervisorToState:
         json['restrict_employee_supervisor_to_state'] == true,
     expenseDutySettings: {
-      for (final duty in const ['hq', 'ex_hq', 'outstation'])
+      for (final duty in const ['hq', 'ex_hq', 'outstation', 'miscellaneous'])
         duty: MrExpenseDutySettings.fromJson(
           asMap(asMap(json['expense_duty_settings'])[duty]),
+          miscellaneous: duty == 'miscellaneous',
         ),
     },
   );
@@ -114,12 +128,30 @@ class MrExpenseDutySettings {
     'allowance_amount': allowanceAmount,
   };
 
-  factory MrExpenseDutySettings.fromJson(Map<String, dynamic> json) {
+  factory MrExpenseDutySettings.fromJson(
+    Map<String, dynamic> json, {
+    bool miscellaneous = false,
+  }) {
     final fieldsJson = asMap(json['fields']);
+    const miscellaneousDefaults = {
+      'area_covered': false,
+      'mode_of_travel': false,
+      'travel_from': false,
+      'travel_to': false,
+      'distance_km': false,
+      'fare_amount': false,
+      'courier_charges': false,
+      'other_doctor_expenses': true,
+      'remarks': true,
+    };
     return MrExpenseDutySettings(
       fields: {
         for (final field in MrExpenseFields.optional)
-          if (fieldsJson.containsKey(field)) field: fieldsJson[field] == true,
+          field: fieldsJson.containsKey(field)
+              ? fieldsJson[field] == true
+              : miscellaneous
+              ? miscellaneousDefaults[field] == true
+              : true,
       },
       allowanceAmount: asDouble(json['allowance_amount']),
     );
@@ -135,7 +167,7 @@ abstract final class MrExpenseFields {
     'distance_km': 'Distance covered (km)',
     'fare_amount': 'Total fare (₹)',
     'courier_charges': 'Courier charges (₹)',
-    'other_doctor_expenses': 'Other doctor expenses (₹)',
+    'other_doctor_expenses': 'Miscellaneous expenses (₹)',
     'remarks': 'Remarks',
   };
 
@@ -577,6 +609,7 @@ class MrExpenseClaim {
     this.totalDoctorsVisited = 0,
     this.totalVisitsRecorded = 0,
     this.visitedDoctors = const [],
+    this.workType,
   });
 
   final int id;
@@ -611,6 +644,7 @@ class MrExpenseClaim {
   final int totalDoctorsVisited;
   final int totalVisitsRecorded;
   final List<MrExpenseVisitedDoctor> visitedDoctors;
+  final String? workType;
   final bool canEdit;
   final bool canDelete;
   final bool canSubmit;
@@ -622,6 +656,7 @@ class MrExpenseClaim {
   String get dutyLabel => switch (dutyType) {
     'ex_hq' => 'EX HQ',
     'outstation' => 'OUTSTATION',
+    'miscellaneous' => 'Miscellaneous',
     _ => 'HQ',
   };
 
@@ -680,6 +715,7 @@ class MrExpenseClaim {
       visitedDoctors: asList(
         json['visited_doctors'],
       ).map((item) => MrExpenseVisitedDoctor.fromJson(asMap(item))).toList(),
+      workType: asNullableString(json['work_type']),
       canEdit: json['can_edit'] == true,
       canDelete: json['can_delete'] == true,
       canSubmit: json['can_submit'] == true,
@@ -746,6 +782,7 @@ class MrExpenseDateReadiness {
     required this.totalDoctorsVisited,
     required this.totalVisitsRecorded,
     required this.visitedDoctors,
+    this.dutyOptions = const [],
   });
 
   final bool eligible;
@@ -757,6 +794,7 @@ class MrExpenseDateReadiness {
   final int totalDoctorsVisited;
   final int totalVisitsRecorded;
   final List<MrExpenseVisitedDoctor> visitedDoctors;
+  final List<MrExpenseDutyOption> dutyOptions;
 
   factory MrExpenseDateReadiness.fromJson(Map<String, dynamic> json) {
     final summary = asMap(json['visit_summary']);
@@ -772,6 +810,9 @@ class MrExpenseDateReadiness {
       visitedDoctors: asList(
         summary['doctors'],
       ).map((item) => MrExpenseVisitedDoctor.fromJson(asMap(item))).toList(),
+      dutyOptions: asList(
+        json['duty_options'],
+      ).map((item) => MrExpenseDutyOption.fromJson(asMap(item))).toList(),
     );
   }
 }

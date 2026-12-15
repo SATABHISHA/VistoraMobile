@@ -22,6 +22,7 @@ class TenantSettingsRepository {
       ...asMap(data['tenant']),
       'geofence_employee_ids': data['geofence_employee_ids'],
       'geofence_employees': data['geofence_employees'],
+      'attendance_work_types': data['attendance_work_types'],
     });
   }
 
@@ -54,6 +55,24 @@ class TenantSettingsRepository {
 
   Future<void> deleteMaster(String type, int id) =>
       _api.delete('/settings/masters/$type/$id');
+
+  Future<void> createAttendanceWorkType(String name) =>
+      _api.post('/settings/attendance/work-types', data: {'name': name.trim()});
+
+  Future<void> updateAttendanceWorkType({
+    required int id,
+    String? name,
+    bool? isActive,
+  }) => _api.put(
+    '/settings/attendance/work-types/$id',
+    data: {
+      if (name != null) 'name': name.trim(),
+      if (isActive != null) 'is_active': isActive,
+    },
+  );
+
+  Future<void> archiveAttendanceWorkType(int id) =>
+      _api.delete('/settings/attendance/work-types/$id');
 
   Future<void> testSmtp(String email) =>
       _api.post('/settings/smtp/test', data: {'to': email.trim()});

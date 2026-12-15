@@ -698,6 +698,14 @@ class _MrExpenseReportViewState extends ConsumerState<MrExpenseReportView> {
     Color statusColor,
   ) {
     final employee = asMap(row['employee']);
+    final visitSummary = asMap(
+      row['visit_summary'] ?? row['visited_doctors_json'],
+    );
+    final doctors = asList(
+      row['visited_doctors'] ?? visitSummary['doctors'],
+    ).map(asMap).toList();
+    final workType = row['work_type']?.toString().trim();
+    final expenseCategory = _title(row['duty_type']?.toString() ?? '');
     row = {
       ...row,
       'claim_count': 1,
@@ -852,11 +860,84 @@ class _MrExpenseReportViewState extends ConsumerState<MrExpenseReportView> {
                 _amountChip('Fare', row['fare_total']),
                 _amountChip('Courier', row['courier_total']),
                 _amountChip(
-                  'Other doctor expenses',
+                  'Miscellaneous expenses',
                   row['other_expenses_total'],
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            _detailLine('Expense category', expenseCategory),
+            if (workType?.isNotEmpty == true) ...[
+              const SizedBox(height: 6),
+              _detailLine('Type of work', workType!),
+            ],
+            const SizedBox(height: 6),
+            _detailLine(
+              'Travel route',
+              '${row['travel_from']?.toString().trim().isNotEmpty == true ? row['travel_from'] : '—'} → ${row['travel_to']?.toString().trim().isNotEmpty == true ? row['travel_to'] : '—'}',
+            ),
+            if (doctors.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xff0d142b),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: VistoraColors.cyan.withValues(alpha: .2),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.medical_services_outlined,
+                          size: 16,
+                          color: VistoraColors.cyan,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          'Visited doctors (${doctors.length})',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    for (final doctor in doctors) ...[
+                      if (doctors.indexOf(doctor) > 0)
+                        const Divider(height: 14),
+                      Text(
+                        doctor['doctor_name']?.toString() ?? 'Doctor visit',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      if (doctor['specialization']
+                              ?.toString()
+                              .trim()
+                              .isNotEmpty ==
+                          true)
+                        Text(
+                          doctor['specialization'].toString(),
+                          style: const TextStyle(
+                            color: VistoraColors.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      if (asList(doctor['locations']).isNotEmpty)
+                        Text(
+                          asList(doctor['locations']).join(' · '),
+                          style: const TextStyle(
+                            color: VistoraColors.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             if ((row['remarks']?.toString().trim().isNotEmpty ?? false) ||
                 (row['review_notes']?.toString().trim().isNotEmpty ?? false) ||
                 (row['rollback_notes']?.toString().trim().isNotEmpty ??
@@ -1033,6 +1114,10 @@ class _MrExpenseReportViewState extends ConsumerState<MrExpenseReportView> {
               ),
             ],
           ),
+          if (asList(row['travel_routes']).isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _travelRoutes(row),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -1098,6 +1183,87 @@ class _MrExpenseReportViewState extends ConsumerState<MrExpenseReportView> {
       ),
     ),
   );
+
+  Widget _travelRoutes(Map<String, dynamic> row) {
+    final routes = asList(row['travel_routes']).map(asMap).toList();
+    final routeCount = asInt(row['travel_route_count']);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: VistoraColors.cyan.withValues(alpha: .055),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: VistoraColors.cyan.withValues(alpha: .2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.route_outlined,
+                size: 16,
+                color: VistoraColors.cyan,
+              ),
+              const SizedBox(width: 7),
+              const Text(
+                'Travel routes',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              const Spacer(),
+              Text(
+                '$routeCount ${routeCount == 1 ? 'route' : 'routes'}',
+                style: const TextStyle(
+                  color: VistoraColors.muted,
+                  fontSize: 10,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (var index = 0; index < routes.length; index++) ...[
+            if (index > 0) const Divider(height: 14),
+            Builder(
+              builder: (context) {
+                final route = routes[index];
+                final from = route['travel_from']?.toString().trim() ?? '';
+                final to = route['travel_to']?.toString().trim() ?? '';
+                final category = _title(route['duty_type']?.toString() ?? '');
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${_shortDate(route['expense_date']?.toString())} · $category',
+                      style: const TextStyle(
+                        color: VistoraColors.muted,
+                        fontSize: 10,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${from.isEmpty ? '—' : from} → ${to.isEmpty ? '—' : to}',
+                      softWrap: true,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+          if (routeCount > routes.length) ...[
+            const SizedBox(height: 7),
+            Text(
+              '+ ${routeCount - routes.length} more in View breakdown',
+              style: const TextStyle(color: VistoraColors.muted, fontSize: 10),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _statusBadge(String value, Color color) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1352,7 +1518,7 @@ class _MrExpenseReportViewState extends ConsumerState<MrExpenseReportView> {
                                         (value) =>
                                             value != null && value.isNotEmpty,
                                       )
-                                      .join(' Â· ');
+                                      .join(' · ');
                               return CheckboxListTile(
                                 value: selected.contains(claimId),
                                 enabled: !rejectAll,
@@ -1360,7 +1526,7 @@ class _MrExpenseReportViewState extends ConsumerState<MrExpenseReportView> {
                                 controlAffinity:
                                     ListTileControlAffinity.leading,
                                 title: Text(
-                                  '${_shortDate(claim['expense_date']?.toString())} Â· ${_money(claim['total_expense'])}',
+                                  '${_shortDate(claim['expense_date']?.toString())} · ${_money(claim['total_expense'])}',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                   ),

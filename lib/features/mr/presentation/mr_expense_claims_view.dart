@@ -539,7 +539,7 @@ class _MrExpenseClaimsViewState extends ConsumerState<MrExpenseClaimsView> {
                       ? _selectedDutyType
                       : readiness.dutyOptions.first.value,
                   decoration: const InputDecoration(
-                    labelText: 'Duty station',
+                    labelText: 'Expense category',
                     prefixIcon: Icon(Icons.route_outlined),
                   ),
                   items: readiness.dutyOptions
@@ -1094,6 +1094,8 @@ class _MrExpenseClaimsViewState extends ConsumerState<MrExpenseClaimsView> {
             DateFormat('EEEE, dd MMMM yyyy').format(claim.expenseDate),
           ),
           _Detail('Duty category', claim.dutyLabel),
+          if (claim.workType?.trim().isNotEmpty == true)
+            _Detail('Type of work', claim.workType!),
           if (claim.totalDoctorsVisited > 0) ...[
             const SizedBox(height: 6),
             _VisitedDoctorsBlock(
@@ -1118,7 +1120,7 @@ class _MrExpenseClaimsViewState extends ConsumerState<MrExpenseClaimsView> {
           _AmountRow('Total allowance', claim.totalAllowance, strong: true),
           _AmountRow('Travel fare', claim.fareAmount),
           _AmountRow('Courier charges', claim.courierCharges),
-          _AmountRow('Other doctor expenses', claim.otherDoctorExpenses),
+          _AmountRow('Miscellaneous expenses', claim.otherDoctorExpenses),
           const Divider(height: 24),
           _AmountRow(
             'Total claim',
@@ -1202,7 +1204,7 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
     super.initState();
     final claim = widget.claim;
     _date = claim?.expenseDate ?? DateTime.now();
-    _dutyType = claim?.dutyType ?? 'hq';
+    _dutyType = claim?.dutyType ?? 'miscellaneous';
     _area = TextEditingController(text: claim?.areaCovered);
     _from = TextEditingController(text: claim?.travelFrom);
     _to = TextEditingController(text: claim?.travelTo);
@@ -1240,6 +1242,50 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
       widget.settings.expenseForDuty(_dutyType);
   bool _shows(String field) => _dutySettings.shows(field);
 
+  List<MrExpenseDutyOption> get _availableDutyOptions {
+    final readiness = _dateReadiness;
+    final options =
+        !_checkingDateReadiness && readiness?.dutyOptions.isNotEmpty == true
+        ? [...readiness!.dutyOptions]
+        : !_checkingDateReadiness && readiness?.eligible == true
+        ? [
+            for (final duty in const [
+              ('hq', 'HQ'),
+              ('ex_hq', 'EX HQ'),
+              ('outstation', 'Outstation'),
+              ('miscellaneous', 'Miscellaneous'),
+            ])
+              MrExpenseDutyOption(
+                value: duty.$1,
+                label: duty.$2,
+                allowanceAmount: widget.settings
+                    .expenseForDuty(duty.$1)
+                    .allowanceAmount,
+              ),
+          ]
+        : <MrExpenseDutyOption>[
+            MrExpenseDutyOption(
+              value: 'miscellaneous',
+              label: 'Miscellaneous',
+              allowanceAmount: widget.settings
+                  .expenseForDuty('miscellaneous')
+                  .allowanceAmount,
+            ),
+          ];
+    if (_dateIsUnchanged &&
+        widget.claim != null &&
+        !options.any((option) => option.value == widget.claim!.dutyType)) {
+      options.add(
+        MrExpenseDutyOption(
+          value: widget.claim!.dutyType,
+          label: widget.claim!.dutyLabel,
+          allowanceAmount: widget.claim!.allowanceAmount,
+        ),
+      );
+    }
+    return options;
+  }
+
   String _dateKey(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
   bool get _dateIsUnchanged =>
@@ -1249,8 +1295,10 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
   bool get _dateNeedsApproval => widget.claim == null || !_dateIsUnchanged;
 
   bool get _dateBlocksSaving =>
-      _dateNeedsApproval &&
-      (_checkingDateReadiness || _dateReadiness?.eligible != true);
+      _checkingDateReadiness ||
+      (_dateNeedsApproval &&
+          _dutyType != 'miscellaneous' &&
+          _dateReadiness?.eligible != true);
 
   void _selectDuty(String duty) {
     final config = widget.settings.expenseForDuty(duty);
@@ -1305,6 +1353,23 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
       setState(() {
         _dateReadiness = readiness;
         _checkingDateReadiness = false;
+        if (widget.claim == null &&
+            _dutyType == 'miscellaneous' &&
+            readiness.eligible &&
+            readiness.dutyOptions.any((option) => option.value == 'hq')) {
+          _dutyType = 'hq';
+        }
+        if (!_availableDutyOptions.any((option) => option.value == _dutyType)) {
+          final fallback = _availableDutyOptions.firstWhere(
+            (option) => option.value == 'miscellaneous',
+            orElse: () => _availableDutyOptions.first,
+          );
+          _dutyType = fallback.value;
+          _allowance.text = widget.settings
+              .expenseForDuty(_dutyType)
+              .allowanceAmount
+              .toStringAsFixed(2);
+        }
       });
     } catch (error) {
       if (!mounted || request != _dateReadinessRequest) return;
@@ -1391,14 +1456,27 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'hq', label: Text('HQ')),
-                ButtonSegment(value: 'ex_hq', label: Text('EX HQ')),
-                ButtonSegment(value: 'outstation', label: Text('Outstation')),
-              ],
-              selected: {_dutyType},
-              onSelectionChanged: (value) => _selectDuty(value.first),
+            DropdownButtonFormField<String>(
+              initialValue:
+                  _availableDutyOptions.any(
+                    (option) => option.value == _dutyType,
+                  )
+                  ? _dutyType
+                  : _availableDutyOptions.first.value,
+              decoration: const InputDecoration(labelText: 'Expense category'),
+              items: _availableDutyOptions
+                  .map(
+                    (option) => DropdownMenuItem(
+                      value: option.value,
+                      child: Text(option.label),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _checkingDateReadiness
+                  ? null
+                  : (value) {
+                      if (value != null) _selectDuty(value);
+                    },
             ),
             const SizedBox(height: 14),
             if (_shows('area_covered'))
@@ -1428,7 +1506,9 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
                   ? 'HQ'
                   : _dutyType == 'ex_hq'
                   ? 'EX HQ'
-                  : 'Outstation'} allowance',
+                  : _dutyType == 'outstation'
+                  ? 'Outstation'
+                  : 'Miscellaneous'} allowance',
               Icons.wallet_outlined,
               readOnly: true,
             ),
@@ -1444,7 +1524,7 @@ class _ExpenseEditorSheetState extends State<_ExpenseEditorSheet> {
             if (_shows('other_doctor_expenses'))
               _numeric(
                 _other,
-                'Other doctor expenses',
+                'Miscellaneous expenses',
                 Icons.medical_information_outlined,
               ),
             if (_shows('remarks')) ...[

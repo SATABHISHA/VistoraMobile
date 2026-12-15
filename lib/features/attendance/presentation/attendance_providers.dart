@@ -13,10 +13,26 @@ final locationServiceProvider = Provider<LocationService>(
   (ref) => const LocationService(),
 );
 
-final todayAttendanceProvider = FutureProvider<TodayAttendance>((ref) {
+final todayAttendanceProvider = FutureProvider.autoDispose<TodayAttendance>((
+  ref,
+) {
   ref.watch(authControllerProvider.select((state) => state.session?.user.id));
   return ref.watch(attendanceRepositoryProvider).today();
 });
+
+final lateAttendanceRequestsProvider =
+    FutureProvider<List<LateAttendanceRequest>>(
+      (ref) => ref
+          .watch(attendanceRepositoryProvider)
+          .lateRequests(perPage: 5, mine: true),
+    );
+
+final pendingLateAttendanceRequestsProvider =
+    FutureProvider<List<LateAttendanceRequest>>(
+      (ref) => ref
+          .watch(attendanceRepositoryProvider)
+          .lateRequests(status: 'pending', perPage: 50),
+    );
 
 class AttendanceMonth {
   const AttendanceMonth(this.year, this.month);

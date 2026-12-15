@@ -1445,6 +1445,7 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
       'hq': 'HQ',
       'ex_hq': 'EX HQ',
       'outstation': 'Outstation',
+      'miscellaneous': 'Miscellaneous',
     };
     final config =
         _expenseDutySettings[_selectedExpenseDuty] ??
@@ -1477,7 +1478,7 @@ class _SettingsViewState extends ConsumerState<_SettingsView> {
           ] else ...[
             const SizedBox(height: 16),
             InputDecorator(
-              decoration: const InputDecoration(labelText: 'Duty station'),
+              decoration: const InputDecoration(labelText: 'Expense category'),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: _selectedExpenseDuty,

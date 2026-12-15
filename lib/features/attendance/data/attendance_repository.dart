@@ -1,4 +1,5 @@
 import 'package:vistora_mobile/core/api/api_client.dart';
+import 'package:vistora_mobile/core/api/api_parsing.dart';
 import 'package:vistora_mobile/features/attendance/domain/attendance_models.dart';
 
 class AttendanceRepository {
@@ -8,6 +9,63 @@ class AttendanceRepository {
 
   Future<TodayAttendance> today() async =>
       TodayAttendance.fromResponse(await _api.get('/attendance/me/today'));
+
+  Future<TodayAttendance> setWorkType(int workTypeId) async {
+    await _api.post(
+      '/attendance/work-type',
+      data: {'work_type_id': workTypeId},
+    );
+    return today();
+  }
+
+  Future<List<LateAttendanceRequest>> lateRequests({
+    String? status,
+    int perPage = 20,
+    bool mine = false,
+  }) async {
+    final response = await _api.get(
+      '/attendance/late-requests',
+      queryParameters: {
+        if (status != null && status.isNotEmpty) 'status': status,
+        'perPage': perPage,
+        if (mine) 'mine': 1,
+      },
+    );
+    final page = asMap(asMap(response['data'])['items']);
+    return asList(
+      page['data'],
+    ).map((item) => LateAttendanceRequest.fromJson(asMap(item))).toList();
+  }
+
+  Future<void> submitLateAttendance({
+    required DateTime date,
+    required String checkInTime,
+    String? checkOutTime,
+    required double latitude,
+    required double longitude,
+    String? reason,
+    int? workTypeId,
+  }) => _api.post(
+    '/attendance/late-requests',
+    data: {
+      'attendance_date': _date(date),
+      'check_in_time': checkInTime,
+      'check_out_time': ?checkOutTime,
+      'latitude': latitude,
+      'longitude': longitude,
+      'reason': ?reason,
+      'work_type_id': ?workTypeId,
+    },
+  );
+
+  Future<void> reviewLateAttendance({
+    required int requestId,
+    required bool approve,
+    String? reviewNotes,
+  }) => _api.post(
+    '/attendance/late-requests/$requestId/${approve ? 'approve' : 'reject'}',
+    data: {'review_notes': ?reviewNotes},
+  );
 
   Future<TodayAttendance> punch({
     required bool clockIn,

@@ -13,6 +13,10 @@ class TenantSettings {
     required this.employeeCodePadding,
     required this.geofenceEnabled,
     required this.attendanceHoursVisibleToSelf,
+    this.attendanceWorkTypeEnabled = false,
+    this.previousAttendanceEnabled = false,
+    this.previousAttendanceAutoApprove = false,
+    this.attendanceWorkTypes = const [],
     required this.geofenceRadiusMeters,
     required this.smtpHost,
     required this.smtpPort,
@@ -37,6 +41,10 @@ class TenantSettings {
   final int employeeCodePadding;
   final bool geofenceEnabled;
   final bool attendanceHoursVisibleToSelf;
+  final bool attendanceWorkTypeEnabled;
+  final bool previousAttendanceEnabled;
+  final bool previousAttendanceAutoApprove;
+  final List<AttendanceWorkTypeSetting> attendanceWorkTypes;
   final double? officeLatitude;
   final double? officeLongitude;
   final int geofenceRadiusMeters;
@@ -66,6 +74,18 @@ class TenantSettings {
         json['attendance_hours_visible_to_self'] == null ||
         json['attendance_hours_visible_to_self'] == true ||
         asInt(json['attendance_hours_visible_to_self']) == 1,
+    attendanceWorkTypeEnabled:
+        json['attendance_work_type_enabled'] == true ||
+        asInt(json['attendance_work_type_enabled']) == 1,
+    previousAttendanceEnabled:
+        json['previous_attendance_enabled'] == true ||
+        asInt(json['previous_attendance_enabled']) == 1,
+    previousAttendanceAutoApprove:
+        json['previous_attendance_auto_approve'] == true ||
+        asInt(json['previous_attendance_auto_approve']) == 1,
+    attendanceWorkTypes: asList(
+      json['attendance_work_types'],
+    ).map((item) => AttendanceWorkTypeSetting.fromJson(asMap(item))).toList(),
     officeLatitude: json['office_latitude'] == null
         ? null
         : asDouble(json['office_latitude']),
@@ -86,6 +106,25 @@ class TenantSettings {
       json['geofence_employees'],
     ).map((item) => GeofenceEmployee.fromJson(asMap(item))).toList(),
   );
+}
+
+class AttendanceWorkTypeSetting {
+  const AttendanceWorkTypeSetting({
+    required this.id,
+    required this.name,
+    required this.isActive,
+  });
+
+  final int id;
+  final String name;
+  final bool isActive;
+
+  factory AttendanceWorkTypeSetting.fromJson(Map<String, dynamic> json) =>
+      AttendanceWorkTypeSetting(
+        id: asInt(json['id']),
+        name: json['name']?.toString() ?? '',
+        isActive: json['is_active'] == true || asInt(json['is_active']) == 1,
+      );
 }
 
 class GeofenceEmployee {

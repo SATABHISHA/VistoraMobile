@@ -26,12 +26,14 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
   DateTime date = DateTime.now();
   Timer? debounce;
   late Future<AttendanceRoster> result;
+  late Future<List<LateAttendanceRequest>> lateRequests;
 
   @override
   void initState() {
     super.initState();
     search.text = widget.initialQuery ?? '';
     result = _load();
+    lateRequests = _loadLateRequests();
   }
 
   @override
@@ -45,9 +47,75 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
       .read(attendanceRepositoryProvider)
       .roster(date: date, query: search.text);
 
+  Future<List<LateAttendanceRequest>> _loadLateRequests() => ref
+      .read(attendanceRepositoryProvider)
+      .lateRequests(status: 'pending', perPage: 50);
+
   Future<void> _refresh() async {
-    setState(() => result = _load());
-    await result;
+    setState(() {
+      result = _load();
+      lateRequests = _loadLateRequests();
+    });
+    await Future.wait([result, lateRequests]);
+  }
+
+  Future<void> _reviewLateAttendance(
+    LateAttendanceRequest item, {
+    required bool approve,
+  }) async {
+    String? notes;
+    if (approve) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Approve late attendance?'),
+          content: Text(
+            '${item.employeeName} · ${DateFormat.yMMMd().format(item.attendanceDate)} will be added to the attendance register.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Approve'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    } else {
+      notes = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => const _LateAttendanceRejectDialog(),
+      );
+      if (notes == null) return;
+    }
+    try {
+      await ref
+          .read(attendanceRepositoryProvider)
+          .reviewLateAttendance(
+            requestId: item.id,
+            approve: approve,
+            reviewNotes: notes,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            approve ? 'Attendance approved.' : 'Attendance rejected.',
+          ),
+        ),
+      );
+      await _refresh();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    }
   }
 
   void _searchChanged(String _) {
@@ -111,6 +179,22 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              FutureBuilder<List<LateAttendanceRequest>>(
+                future: lateRequests,
+                builder: (context, snapshot) {
+                  final items =
+                      snapshot.data ?? const <LateAttendanceRequest>[];
+                  if (items.isEmpty) return const SizedBox.shrink();
+                  return _LateAttendanceReviewPanel(
+                    items: items,
+                    onApprove: (item) =>
+                        _reviewLateAttendance(item, approve: true),
+                    onReject: (item) =>
+                        _reviewLateAttendance(item, approve: false),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
               FutureBuilder<AttendanceRoster>(
                 future: result,
                 builder: (context, snapshot) {
@@ -172,6 +256,194 @@ class _TeamAttendanceScreenState extends ConsumerState<TeamAttendanceScreen> {
       builder: (_) => _AttendanceDetails(item: item, initialMonth: date),
     );
   }
+}
+
+class _LateAttendanceReviewPanel extends StatelessWidget {
+  const _LateAttendanceReviewPanel({
+    required this.items,
+    required this.onApprove,
+    required this.onReject,
+  });
+
+  final List<LateAttendanceRequest> items;
+  final ValueChanged<LateAttendanceRequest> onApprove;
+  final ValueChanged<LateAttendanceRequest> onReject;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.history_toggle_off, color: VistoraColors.amber),
+              const SizedBox(width: 9),
+              const Expanded(
+                child: Text(
+                  'Previous-day attendance approvals',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              _SummaryChip(
+                label: 'Pending',
+                value: items.length,
+                color: VistoraColors.amber,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final item in items)
+            TweenAnimationBuilder<double>(
+              duration: const Duration(milliseconds: 260),
+              tween: Tween(begin: 0, end: 1),
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: Transform.translate(
+                  offset: Offset(0, 8 * (1 - value)),
+                  child: child,
+                ),
+              ),
+              child: Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: VistoraColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: VistoraColors.amber.withValues(alpha: .22),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      item.employeeName,
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${item.employeeCode} · ${DateFormat.yMMMd().format(item.attendanceDate)} · In ${item.checkInAt == null ? '—' : DateFormat.jm().format(item.checkInAt!.toLocal())}${item.checkOutAt == null ? '' : ' · Out ${DateFormat.jm().format(item.checkOutAt!.toLocal())}'}',
+                      style: const TextStyle(
+                        color: VistoraColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (item.workType != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        'Type of work: ${item.workType}',
+                        style: const TextStyle(
+                          color: VistoraColors.cyan,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    if (item.reason != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        'Reason: ${item.reason}',
+                        style: const TextStyle(
+                          color: VistoraColors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 9),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openCoordinatesInMap(
+                            context,
+                            item.latitude,
+                            item.longitude,
+                          ),
+                          icon: const Icon(Icons.map_outlined),
+                          label: const Text('View location'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () => onApprove(item),
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: const Text('Approve'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => onReject(item),
+                          icon: const Icon(Icons.cancel_outlined),
+                          label: const Text('Reject'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _LateAttendanceRejectDialog extends StatefulWidget {
+  const _LateAttendanceRejectDialog();
+
+  @override
+  State<_LateAttendanceRejectDialog> createState() =>
+      _LateAttendanceRejectDialogState();
+}
+
+class _LateAttendanceRejectDialogState
+    extends State<_LateAttendanceRejectDialog> {
+  final _notes = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Reject attendance request'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text('A reason is required and will be visible to the employee.'),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _notes,
+          minLines: 3,
+          maxLines: 5,
+          maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'Reason for rejection'),
+        ),
+        if (_error != null)
+          Text(_error!, style: const TextStyle(color: VistoraColors.pink)),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (_notes.text.trim().isEmpty) {
+            setState(() => _error = 'Enter a reason before rejecting.');
+            return;
+          }
+          Navigator.pop(context, _notes.text.trim());
+        },
+        child: const Text('Reject'),
+      ),
+    ],
+  );
 }
 
 class _AttendanceHero extends StatelessWidget {
@@ -378,6 +650,59 @@ class _RosterAttendanceCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 13),
+              if (item.workType != null || item.isLateEntry) ...[
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    if (item.workType != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: VistoraColors.cyan.withValues(alpha: .08),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: VistoraColors.cyan.withValues(alpha: .25),
+                          ),
+                        ),
+                        child: Text(
+                          item.workType!,
+                          style: const TextStyle(
+                            color: VistoraColors.cyan,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    if (item.isLateEntry)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: VistoraColors.amber.withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: VistoraColors.amber.withValues(alpha: .3),
+                          ),
+                        ),
+                        child: const Text(
+                          'Added later',
+                          style: TextStyle(
+                            color: VistoraColors.amber,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
               Wrap(
                 spacing: 8,
                 runSpacing: 8,

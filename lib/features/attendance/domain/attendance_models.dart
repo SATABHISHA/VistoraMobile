@@ -16,6 +16,9 @@ class AttendanceRecord {
     this.checkOutAt,
     this.isLive = false,
     this.geofenceStatus = false,
+    this.workType,
+    this.workTypeId,
+    this.isLateEntry = false,
   });
 
   final int id;
@@ -27,6 +30,9 @@ class AttendanceRecord {
   final DateTime? checkOutAt;
   final bool isLive;
   final bool geofenceStatus;
+  final String? workType;
+  final int? workTypeId;
+  final bool isLateEntry;
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> json) =>
       AttendanceRecord(
@@ -41,6 +47,28 @@ class AttendanceRecord {
         checkOutAt: asDateTime(json['check_out_at']),
         isLive: json['is_live'] == true,
         geofenceStatus: json['geofence_status'] == true,
+        workType: _workTypeName(json['work_type']),
+        workTypeId: json['attendance_work_type_id'] == null
+            ? null
+            : asInt(json['attendance_work_type_id']),
+        isLateEntry: json['is_late_entry'] == true,
+      );
+}
+
+String? _workTypeName(dynamic value) {
+  if (value is Map) return asNullableString(asMap(value)['name']);
+  return asNullableString(value);
+}
+
+class AttendanceWorkTypeOption {
+  const AttendanceWorkTypeOption({required this.id, required this.name});
+  final int id;
+  final String name;
+
+  factory AttendanceWorkTypeOption.fromJson(Map<String, dynamic> json) =>
+      AttendanceWorkTypeOption(
+        id: asInt(json['id']),
+        name: json['name']?.toString() ?? 'Work type',
       );
 }
 
@@ -77,6 +105,11 @@ class TodayAttendance {
     required this.geofence,
     this.canViewWorkedHours = true,
     this.attendance,
+    this.workTypeRequired = false,
+    this.attendanceWorkTypesEnabled = false,
+    this.attendanceWorkTypes = const [],
+    this.previousAttendanceEnabled = false,
+    this.lateAttendanceAutoApprove = false,
   });
 
   final bool canClockIn;
@@ -85,6 +118,11 @@ class TodayAttendance {
   final GeofenceInfo geofence;
   final bool canViewWorkedHours;
   final AttendanceRecord? attendance;
+  final bool workTypeRequired;
+  final bool attendanceWorkTypesEnabled;
+  final List<AttendanceWorkTypeOption> attendanceWorkTypes;
+  final bool previousAttendanceEnabled;
+  final bool lateAttendanceAutoApprove;
 
   factory TodayAttendance.fromResponse(Map<String, dynamic> response) {
     final data = asMap(response['data']);
@@ -98,6 +136,13 @@ class TodayAttendance {
       attendance: attendance is Map
           ? AttendanceRecord.fromJson(asMap(attendance))
           : null,
+      workTypeRequired: data['workTypeRequired'] == true,
+      attendanceWorkTypesEnabled: data['attendanceWorkTypesEnabled'] == true,
+      attendanceWorkTypes: asList(
+        data['attendanceWorkTypes'],
+      ).map((item) => AttendanceWorkTypeOption.fromJson(asMap(item))).toList(),
+      previousAttendanceEnabled: data['previousAttendanceEnabled'] == true,
+      lateAttendanceAutoApprove: data['lateAttendanceAutoApprove'] == true,
     );
   }
 }
@@ -120,6 +165,8 @@ class AttendanceDay {
     this.checkOutLongitude,
     this.checkOutLocationAddress,
     this.canViewWorkedHours = true,
+    this.workType,
+    this.isLateEntry = false,
   });
 
   final int? id;
@@ -138,6 +185,8 @@ class AttendanceDay {
   final double? checkOutLongitude;
   final String? checkOutLocationAddress;
   final bool canViewWorkedHours;
+  final String? workType;
+  final bool isLateEntry;
 
   factory AttendanceDay.fromJson(Map<String, dynamic> json) => AttendanceDay(
     id: json['id'] == null ? null : asInt(json['id']),
@@ -162,6 +211,8 @@ class AttendanceDay {
     checkOutLocationAddress: asNullableString(
       json['check_out_location_address'],
     ),
+    workType: _workTypeName(json['work_type']),
+    isLateEntry: json['is_late_entry'] == true,
   );
 }
 
@@ -202,6 +253,8 @@ class AttendanceRosterItem {
     this.checkOutLocationAddress,
     this.isLive = false,
     this.canViewWorkedHours = true,
+    this.workType,
+    this.isLateEntry = false,
   });
 
   final int employeeId;
@@ -221,6 +274,8 @@ class AttendanceRosterItem {
   final String? checkOutLocationAddress;
   final bool isLive;
   final bool canViewWorkedHours;
+  final String? workType;
+  final bool isLateEntry;
 
   factory AttendanceRosterItem.fromJson(Map<String, dynamic> json) {
     final employee = asMap(json['employee']);
@@ -250,6 +305,61 @@ class AttendanceRosterItem {
       ),
       isLive: json['is_live'] == true,
       canViewWorkedHours: _canViewHours(json),
+      workType: _workTypeName(json['work_type']),
+      isLateEntry: json['is_late_entry'] == true,
+    );
+  }
+}
+
+class LateAttendanceRequest {
+  const LateAttendanceRequest({
+    required this.id,
+    required this.employeeId,
+    required this.employeeName,
+    required this.employeeCode,
+    required this.attendanceDate,
+    required this.status,
+    required this.latitude,
+    required this.longitude,
+    this.checkInAt,
+    this.checkOutAt,
+    this.reason,
+    this.reviewNotes,
+    this.workType,
+  });
+
+  final int id;
+  final int employeeId;
+  final String employeeName;
+  final String employeeCode;
+  final DateTime attendanceDate;
+  final String status;
+  final DateTime? checkInAt;
+  final DateTime? checkOutAt;
+  final double latitude;
+  final double longitude;
+  final String? reason;
+  final String? reviewNotes;
+  final String? workType;
+
+  factory LateAttendanceRequest.fromJson(Map<String, dynamic> json) {
+    final employee = asMap(json['employee']);
+    final name =
+        '${employee['first_name'] ?? ''} ${employee['last_name'] ?? ''}'.trim();
+    return LateAttendanceRequest(
+      id: asInt(json['id']),
+      employeeId: asInt(json['employee_id']),
+      employeeName: name.isEmpty ? 'Employee' : name,
+      employeeCode: employee['emp_code']?.toString() ?? '',
+      attendanceDate: asDateTime(json['attendance_date']) ?? DateTime.now(),
+      status: json['status']?.toString() ?? 'pending',
+      checkInAt: asDateTime(json['check_in_at']),
+      checkOutAt: asDateTime(json['check_out_at']),
+      latitude: asDouble(json['latitude']),
+      longitude: asDouble(json['longitude']),
+      reason: asNullableString(json['reason']),
+      reviewNotes: asNullableString(json['review_notes']),
+      workType: _workTypeName(json['work_type']),
     );
   }
 }

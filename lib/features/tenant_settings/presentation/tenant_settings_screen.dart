@@ -42,10 +42,15 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
   final _smtpFromName = TextEditingController();
   final _smtpTest = TextEditingController();
   final _geofenceSearch = TextEditingController();
+  final _workTypeName = TextEditingController();
 
   int _fiscalMonth = 4;
   bool _geofence = false;
   bool _attendanceHoursVisibleToSelf = true;
+  bool _workTypeEnabled = false;
+  bool _previousAttendanceEnabled = false;
+  bool _previousAttendanceAutoApprove = false;
+  List<AttendanceWorkTypeSetting> _attendanceWorkTypes = const [];
   List<GeofenceEmployee> _geofenceEmployees = const [];
   Set<int> _restrictedEmployeeIds = {};
   String _encryption = 'tls';
@@ -58,7 +63,7 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
     _future = repository.settings();
     _masters = repository.masters(_masterType);
   }
@@ -85,6 +90,7 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
       _smtpFromName,
       _smtpTest,
       _geofenceSearch,
+      _workTypeName,
     ]) {
       controller.dispose();
     }
@@ -112,6 +118,10 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
     _fiscalMonth = value.fiscalYearStartMonth;
     _geofence = value.geofenceEnabled;
     _attendanceHoursVisibleToSelf = value.attendanceHoursVisibleToSelf;
+    _workTypeEnabled = value.attendanceWorkTypeEnabled;
+    _previousAttendanceEnabled = value.previousAttendanceEnabled;
+    _previousAttendanceAutoApprove = value.previousAttendanceAutoApprove;
+    _attendanceWorkTypes = value.attendanceWorkTypes;
     _geofenceEmployees = value.geofenceEmployees;
     _restrictedEmployeeIds = value.geofenceEmployeeIds.toSet();
     _encryption = value.smtpEncryption;
@@ -130,6 +140,100 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
       if (mounted) _error(error);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reloadWorkTypes() async {
+    final value = await repository.settings();
+    if (mounted)
+      setState(() => _attendanceWorkTypes = value.attendanceWorkTypes);
+  }
+
+  Future<void> _addAttendanceWorkType() async {
+    final name = _workTypeName.text.trim();
+    if (name.isEmpty) return;
+    try {
+      await repository.createAttendanceWorkType(name);
+      _workTypeName.clear();
+      await _reloadWorkTypes();
+    } catch (error) {
+      if (mounted) _error(error);
+    }
+  }
+
+  Future<void> _editAttendanceWorkType(AttendanceWorkTypeSetting item) async {
+    final controller = TextEditingController(text: item.name);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Edit work type'),
+        content: TextField(
+          controller: controller,
+          maxLength: 100,
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      await repository.updateAttendanceWorkType(id: item.id, name: name);
+      await _reloadWorkTypes();
+    } catch (error) {
+      if (mounted) _error(error);
+    }
+  }
+
+  Future<void> _archiveAttendanceWorkType(
+    AttendanceWorkTypeSetting item,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Archive ${item.name}?'),
+        content: const Text(
+          'Existing attendance history will remain available.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Archive'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await repository.archiveAttendanceWorkType(item.id);
+      await _reloadWorkTypes();
+    } catch (error) {
+      if (mounted) _error(error);
+    }
+  }
+
+  Future<void> _restoreAttendanceWorkType(
+    AttendanceWorkTypeSetting item,
+  ) async {
+    try {
+      await repository.updateAttendanceWorkType(id: item.id, isActive: true);
+      await _reloadWorkTypes();
+    } catch (error) {
+      if (mounted) _error(error);
     }
   }
 
@@ -239,6 +343,7 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
           Tab(icon: Icon(Icons.apartment_outlined), text: 'Company'),
           Tab(icon: Icon(Icons.account_tree_outlined), text: 'Organisation'),
           Tab(icon: Icon(Icons.location_on_outlined), text: 'Attendance'),
+          Tab(icon: Icon(Icons.work_outline), text: 'Work & late entry'),
           Tab(icon: Icon(Icons.mail_outline), text: 'SMTP'),
         ],
       ),
@@ -265,6 +370,7 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
             _companyTab(snapshot.requireData),
             _organisationTab(),
             _attendanceTab(),
+            _attendanceWorkflowTab(),
             _smtpTab(),
           ],
         );
@@ -456,6 +562,155 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
               : double.tryParse(_longitude.text),
           'geofence_radius_meters': int.tryParse(_radius.text) ?? 200,
         }, 'Attendance restrictions saved.'),
+      ),
+    ],
+  );
+
+  Widget _attendanceWorkflowTab() => _SettingsList(
+    children: [
+      const _HeroCard(
+        icon: Icons.work_history_outlined,
+        title: 'Work types and missed attendance',
+        subtitle: 'Enable only the attendance steps your tenant needs.',
+        color: VistoraColors.cyan,
+      ),
+      Card(
+        child: Column(
+          children: [
+            SwitchListTile.adaptive(
+              value: _workTypeEnabled,
+              title: const Text('Require type of work after check-in'),
+              subtitle: const Text(
+                'Employees and supervisors must choose an active work type before clocking out.',
+              ),
+              onChanged: (value) => setState(() => _workTypeEnabled = value),
+            ),
+            const Divider(height: 1),
+            SwitchListTile.adaptive(
+              value: _previousAttendanceEnabled,
+              title: const Text('Allow previous-day attendance requests'),
+              subtitle: const Text(
+                'Late requests save the device location and are reviewed by the employee’s supervisor or tenant HR/Admin.',
+              ),
+              onChanged: (value) => setState(() {
+                _previousAttendanceEnabled = value;
+                if (!value) _previousAttendanceAutoApprove = false;
+              }),
+            ),
+            const Divider(height: 1),
+            SwitchListTile.adaptive(
+              value: _previousAttendanceAutoApprove,
+              title: const Text(
+                'Automatically approve previous-day attendance',
+              ),
+              subtitle: const Text(
+                'When disabled, submitted attendance stays pending until reviewed.',
+              ),
+              onChanged: _previousAttendanceEnabled
+                  ? (value) =>
+                        setState(() => _previousAttendanceAutoApprove = value)
+                  : null,
+            ),
+          ],
+        ),
+      ),
+      _saveButton(
+        () => _save({
+          'attendance_work_type_enabled': _workTypeEnabled,
+          'previous_attendance_enabled': _previousAttendanceEnabled,
+          'previous_attendance_auto_approve': _previousAttendanceAutoApprove,
+        }, 'Attendance workflow settings saved.'),
+      ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Daily work types',
+                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Add or update the choices shown after check-in. Archived types remain in past attendance history.',
+                style: TextStyle(color: VistoraColors.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _workTypeName,
+                      maxLength: 100,
+                      decoration: const InputDecoration(
+                        labelText: 'New work type',
+                        hintText: 'Field Work, Admin, Meeting, OPD Camp',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    onPressed: _busy ? null : _addAttendanceWorkType,
+                    tooltip: 'Add work type',
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              if (_attendanceWorkTypes.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: Text(
+                    'No work types configured yet.',
+                    style: TextStyle(color: VistoraColors.muted),
+                  ),
+                )
+              else
+                for (final item in _attendanceWorkTypes)
+                  Card(
+                    color: VistoraColors.surface,
+                    child: ListTile(
+                      leading: Icon(
+                        item.isActive
+                            ? Icons.work_outline
+                            : Icons.archive_outlined,
+                        color: item.isActive
+                            ? VistoraColors.cyan
+                            : VistoraColors.muted,
+                      ),
+                      title: Text(
+                        item.name,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: Text(item.isActive ? 'Active' : 'Archived'),
+                      trailing: Wrap(
+                        spacing: 2,
+                        children: [
+                          IconButton(
+                            tooltip: 'Edit',
+                            onPressed: () => _editAttendanceWorkType(item),
+                            icon: const Icon(Icons.edit_outlined),
+                          ),
+                          if (item.isActive)
+                            IconButton(
+                              tooltip: 'Archive',
+                              onPressed: () => _archiveAttendanceWorkType(item),
+                              icon: const Icon(Icons.delete_outline),
+                            )
+                          else
+                            IconButton(
+                              tooltip: 'Restore',
+                              onPressed: () => _restoreAttendanceWorkType(item),
+                              icon: const Icon(Icons.unarchive_outlined),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
       ),
     ],
   );

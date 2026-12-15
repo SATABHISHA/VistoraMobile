@@ -370,6 +370,93 @@ class DashboardScreen extends ConsumerWidget {
                   },
                 ),
               ],
+              if (session.employeeId != null &&
+                  !companyManager &&
+                  attendance != null) ...[
+                attendance.when(
+                  loading: () => const SizedBox.shrink(),
+                  error: (_, _) => const SizedBox.shrink(),
+                  data: (data) {
+                    if (!data.previousAttendanceEnabled &&
+                        !data.attendanceWorkTypesEnabled) {
+                      return const SizedBox.shrink();
+                    }
+                    return TweenAnimationBuilder<double>(
+                      tween: Tween(begin: .96, end: 1),
+                      duration: const Duration(milliseconds: 360),
+                      builder: (context, scale, child) => Transform.scale(
+                        scale: scale,
+                        alignment: Alignment.topCenter,
+                        child: child,
+                      ),
+                      child: Card(
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            gradient: LinearGradient(
+                              colors: [
+                                VistoraColors.cyan.withValues(alpha: .10),
+                                VistoraColors.pink.withValues(alpha: .09),
+                                VistoraColors.orange.withValues(alpha: .07),
+                              ],
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Attendance follow-up',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 16,
+                                ),
+                              ),
+                              Text(
+                                data.previousAttendanceEnabled &&
+                                        data.attendanceWorkTypesEnabled
+                                    ? "Update today's work type or submit a missed-day attendance request."
+                                    : data.previousAttendanceEnabled
+                                    ? 'Submit a missed-day attendance request.'
+                                    : "Select or update today's work type.",
+                                style: TextStyle(color: VistoraColors.muted),
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: [
+                                  if (data.previousAttendanceEnabled)
+                                    FilledButton.icon(
+                                      onPressed: () =>
+                                          context.go('/attendance'),
+                                      icon: const Icon(
+                                        Icons.event_available_outlined,
+                                      ),
+                                      label: const Text('Forgot attendance?'),
+                                    ),
+                                  if (data.attendanceWorkTypesEnabled)
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          context.go('/attendance'),
+                                      icon: const Icon(
+                                        Icons.edit_calendar_outlined,
+                                      ),
+                                      label: const Text(
+                                        "Select/change work type",
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
               if (managesLeave) ...[
                 const SizedBox(height: 18),
                 _LiveMetric(
