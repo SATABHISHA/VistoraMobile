@@ -559,25 +559,42 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: _workingDaysModel,
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Working days model',
                 ),
                 items: const [
                   DropdownMenuItem(
                     value: 'five_day',
-                    child: Text('5-Day (Mon-Fri), Saturday and Sunday off'),
+                    child: Text(
+                      '5-Day (Mon-Fri), Saturday and Sunday off',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'six_day',
-                    child: Text('6-Day (Mon–Sat), Sunday off'),
+                    child: Text(
+                      '6-Day (Mon–Sat), Sunday off',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'alternate_saturday',
-                    child: Text('Alternate Saturday off (2nd & 4th)'),
+                    child: Text(
+                      'Alternate Saturday off (2nd & 4th)',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'custom',
-                    child: Text('Custom weekly offs'),
+                    child: Text(
+                      'Custom weekly offs',
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ),
                   ),
                 ],
                 onChanged: (value) {
