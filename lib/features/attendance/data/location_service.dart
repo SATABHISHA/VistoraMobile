@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:vistora_mobile/core/errors/app_exception.dart';
@@ -42,12 +44,19 @@ class LocationService {
             'Location permission is permanently denied. Enable it in device settings.',
       );
     }
-    return Geolocator.getCurrentPosition(
-      locationSettings: LocationSettings(
-        accuracy: accuracy,
-        timeLimit: Duration(seconds: 15),
-      ),
-    );
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(
+          accuracy: accuracy,
+          timeLimit: const Duration(seconds: 30),
+        ),
+      );
+    } on TimeoutException {
+      throw const AppException(
+        message:
+            'Could not get a current location. On the iOS Simulator, set a simulated location from Features > Location, then try again. On iPhone, check Location Services and try again.',
+      );
+    }
   }
 
   Future<AttendancePunchLocation> currentAttendanceLocation() async {
