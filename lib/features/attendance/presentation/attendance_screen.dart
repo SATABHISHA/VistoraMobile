@@ -1427,10 +1427,11 @@ class _Calendar extends StatelessWidget {
                             ),
                             const SizedBox(height: 16),
                             StatusBadge(day.status ?? 'upcoming'),
-                            if (day.leaveName != null) ...[
+                            if (day.holidayName != null ||
+                                day.leaveName != null) ...[
                               const SizedBox(height: 5),
                               Text(
-                                day.leaveName!,
+                                day.holidayName ?? day.leaveName!,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 10),

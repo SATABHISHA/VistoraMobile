@@ -22,13 +22,27 @@ class HolidayRepository {
     ).map((item) => Holiday.fromJson(asMap(item))).toList();
   }
 
+  Future<List<HolidayBranch>> branches() async {
+    final response = await _api.get('/settings/masters/branches');
+    final data = asMap(response['data']);
+    return asList(
+      data['items'],
+    ).map((item) => HolidayBranch.fromJson(asMap(item))).toList();
+  }
+
   Future<void> save({
     int? id,
     required DateTime date,
     required String name,
     required String type,
+    required int? branchId,
   }) {
-    final body = {'date': _date(date), 'name': name.trim(), 'type': type};
+    final body = {
+      'date': _date(date),
+      'name': name.trim(),
+      'type': type,
+      'branch_id': branchId,
+    };
     return id == null
         ? _api.post('/holidays', data: body)
         : _api.put('/holidays/$id', data: body);

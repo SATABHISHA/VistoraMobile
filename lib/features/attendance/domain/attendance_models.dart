@@ -158,6 +158,7 @@ class AttendanceDay {
     this.checkInAt,
     this.checkOutAt,
     this.leaveName,
+    this.holidayName,
     this.latitude,
     this.longitude,
     this.locationAddress,
@@ -178,6 +179,7 @@ class AttendanceDay {
   final DateTime? checkInAt;
   final DateTime? checkOutAt;
   final String? leaveName;
+  final String? holidayName;
   final double? latitude;
   final double? longitude;
   final String? locationAddress;
@@ -199,6 +201,7 @@ class AttendanceDay {
     checkInAt: asDateTime(json['check_in_at']),
     checkOutAt: asDateTime(json['check_out_at']),
     leaveName: asNullableString(json['leave_name']),
+    holidayName: asNullableString(json['holiday_name']),
     latitude: json['latitude'] == null ? null : asDouble(json['latitude']),
     longitude: json['longitude'] == null ? null : asDouble(json['longitude']),
     locationAddress: asNullableString(json['location_address']),

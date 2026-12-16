@@ -50,6 +50,8 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
   bool _workTypeEnabled = false;
   bool _previousAttendanceEnabled = false;
   bool _previousAttendanceAutoApprove = false;
+  String _workingDaysModel = 'five_day';
+  Set<int> _customWeekOffDays = {0, 6};
   List<AttendanceWorkTypeSetting> _attendanceWorkTypes = const [];
   List<GeofenceEmployee> _geofenceEmployees = const [];
   Set<int> _restrictedEmployeeIds = {};
@@ -121,6 +123,10 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
     _workTypeEnabled = value.attendanceWorkTypeEnabled;
     _previousAttendanceEnabled = value.previousAttendanceEnabled;
     _previousAttendanceAutoApprove = value.previousAttendanceAutoApprove;
+    _workingDaysModel = value.workingDaysModel;
+    _customWeekOffDays = value.customWeekOffDays.isEmpty
+        ? {0, 6}
+        : value.customWeekOffDays.toSet();
     _attendanceWorkTypes = value.attendanceWorkTypes;
     _geofenceEmployees = value.geofenceEmployees;
     _restrictedEmployeeIds = value.geofenceEmployeeIds.toSet();
@@ -536,6 +542,98 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
         onChanged: (value) =>
             setState(() => _attendanceHoursVisibleToSelf = value),
       ),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Working days and weekly offs',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Weekly off days are excluded from leave duration and payroll attendance deductions.',
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _workingDaysModel,
+                decoration: const InputDecoration(
+                  labelText: 'Working days model',
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'five_day',
+                    child: Text('5-Day (Mon-Fri), Saturday and Sunday off'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'six_day',
+                    child: Text('6-Day (Mon–Sat), Sunday off'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'alternate_saturday',
+                    child: Text('Alternate Saturday off (2nd & 4th)'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'custom',
+                    child: Text('Custom weekly offs'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _workingDaysModel = value;
+                    if (value == 'custom' && _customWeekOffDays.isEmpty) {
+                      _customWeekOffDays = {0, 6};
+                    }
+                  });
+                },
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: _workingDaysModel != 'custom'
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children:
+                              const [
+                                    (1, 'Monday'),
+                                    (2, 'Tuesday'),
+                                    (3, 'Wednesday'),
+                                    (4, 'Thursday'),
+                                    (5, 'Friday'),
+                                    (6, 'Saturday'),
+                                    (0, 'Sunday'),
+                                  ]
+                                  .map(
+                                    (day) => FilterChip(
+                                      label: Text(day.$2),
+                                      selected: _customWeekOffDays.contains(
+                                        day.$1,
+                                      ),
+                                      onSelected: (selected) => setState(() {
+                                        if (selected) {
+                                          _customWeekOffDays.add(day.$1);
+                                        } else if (_customWeekOffDays.length >
+                                            1) {
+                                          _customWeekOffDays.remove(day.$1);
+                                        }
+                                      }),
+                                    ),
+                                  )
+                                  .toList(),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
       _geofenceEmployeePicker(),
       AnimatedSize(
         duration: const Duration(milliseconds: 220),
@@ -549,11 +647,17 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
                 ],
               ),
       ),
-      _saveButton(
-        () => _save({
+      _saveButton(() {
+        if (_workingDaysModel == 'custom' && _customWeekOffDays.isEmpty) {
+          _error('Select at least one weekly off day.');
+          return;
+        }
+        _save({
           'geofence_enabled': _geofence,
           'geofence_employee_ids': _restrictedEmployeeIds.toList(),
           'attendance_hours_visible_to_self': _attendanceHoursVisibleToSelf,
+          'working_days_model': _workingDaysModel,
+          'custom_week_off_days': _customWeekOffDays.toList(),
           'office_latitude': _latitude.text.trim().isEmpty
               ? null
               : double.tryParse(_latitude.text),
@@ -561,8 +665,8 @@ class _TenantSettingsScreenState extends ConsumerState<TenantSettingsScreen>
               ? null
               : double.tryParse(_longitude.text),
           'geofence_radius_meters': int.tryParse(_radius.text) ?? 200,
-        }, 'Attendance restrictions saved.'),
-      ),
+        }, 'Working days and attendance settings saved.');
+      }),
     ],
   );
 

@@ -47,7 +47,9 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Company holiday calendar',
+                      canManage
+                          ? 'Holiday calendar - all branches'
+                          : 'Holiday calendar - your branch',
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w900),
                     ),
@@ -97,7 +99,7 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
                                     ),
                                   ),
                                   subtitle: Text(
-                                    '${DateFormat.yMMMMEEEEd().format(holiday.date)} • ${holiday.type}',
+                                    '${DateFormat.yMMMMEEEEd().format(holiday.date)} • ${holiday.type} • ${holiday.branchName ?? 'All branches'}',
                                   ),
                                   trailing: canManage
                                       ? PopupMenuButton<String>(
@@ -189,6 +191,8 @@ class _HolidaySheetState extends ConsumerState<_HolidaySheet> {
   late final TextEditingController name;
   late DateTime date;
   late String type;
+  int? branchId;
+  bool branchSelectionInitialized = false;
   bool saving = false;
 
   @override
@@ -197,6 +201,8 @@ class _HolidaySheetState extends ConsumerState<_HolidaySheet> {
     name = TextEditingController(text: widget.holiday?.name);
     date = widget.holiday?.date ?? DateTime.now();
     type = widget.holiday?.type ?? 'Company';
+    branchId = widget.holiday?.branchId;
+    branchSelectionInitialized = widget.holiday != null;
   }
 
   @override
@@ -205,8 +211,14 @@ class _HolidaySheetState extends ConsumerState<_HolidaySheet> {
     super.dispose();
   }
 
-  Future<void> submit() async {
+  Future<void> submit(List<HolidayBranch> branches) async {
     if (name.text.trim().isEmpty) return;
+    final selectedBranchId = branchSelectionInitialized
+        ? branchId
+        : widget.holiday?.branchId ??
+              (widget.holiday == null && branches.length == 1
+                  ? branches.single.id
+                  : null);
     setState(() => saving = true);
     try {
       await ref
@@ -216,6 +228,7 @@ class _HolidaySheetState extends ConsumerState<_HolidaySheet> {
             date: date,
             name: name.text,
             type: type,
+            branchId: selectedBranchId,
           );
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
@@ -230,63 +243,136 @@ class _HolidaySheetState extends ConsumerState<_HolidaySheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      20,
-      22,
-      20,
-      MediaQuery.viewInsetsOf(context).bottom + 20,
-    ),
-    child: SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.holiday == null ? 'Add holiday' : 'Edit holiday',
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: name,
-            maxLength: 160,
-            decoration: const InputDecoration(labelText: 'Holiday name'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final value = await showDatePicker(
-                context: context,
-                initialDate: date,
-                firstDate: DateTime(2000),
-                lastDate: DateTime(2100),
-              );
-              if (value != null) setState(() => date = value);
-            },
-            icon: const Icon(Icons.event),
-            label: Text(DateFormat.yMMMMEEEEd().format(date)),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            value: type,
-            decoration: const InputDecoration(labelText: 'Type'),
-            items: const ['National', 'Restricted', 'Company']
-                .map(
-                  (value) => DropdownMenuItem(value: value, child: Text(value)),
-                )
-                .toList(),
-            onChanged: (value) => setState(() => type = value ?? type),
-          ),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: saving ? null : submit,
-            child: saving
-                ? const CircularProgressIndicator(strokeWidth: 2)
-                : const Text('Save Holiday'),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final branchOptions = ref.watch(holidayBranchesProvider);
+    final availableBranches = branchOptions.asData?.value;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        22,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
-    ),
-  );
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.holiday == null ? 'Add holiday' : 'Edit holiday',
+              style: Theme.of(
+                context,
+              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: name,
+              maxLength: 160,
+              decoration: const InputDecoration(labelText: 'Holiday name'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final value = await showDatePicker(
+                  context: context,
+                  initialDate: date,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2100),
+                );
+                if (value != null) setState(() => date = value);
+              },
+              icon: const Icon(Icons.event),
+              label: Text(DateFormat.yMMMMEEEEd().format(date)),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: type,
+              decoration: const InputDecoration(labelText: 'Type'),
+              items: const ['National', 'Restricted', 'Company']
+                  .map(
+                    (value) =>
+                        DropdownMenuItem(value: value, child: Text(value)),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => type = value ?? type),
+            ),
+            const SizedBox(height: 12),
+            branchOptions.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (error, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Branch list could not be loaded: $error'),
+                  TextButton(
+                    onPressed: () => ref.invalidate(holidayBranchesProvider),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+              data: (branches) {
+                final currentBranchMissing =
+                    branchId != null &&
+                    !branches.any((branch) => branch.id == branchId);
+                final dropdownBranches = currentBranchMissing
+                    ? [
+                        ...branches,
+                        HolidayBranch(
+                          id: branchId!,
+                          name: widget.holiday?.branchName ?? 'Archived branch',
+                        ),
+                      ]
+                    : branches;
+                final selectedValue =
+                    (branchSelectionInitialized
+                        ? branchId
+                        : widget.holiday?.branchId ??
+                              (widget.holiday == null && branches.length == 1
+                                  ? branches.single.id
+                                  : null)) ??
+                    0;
+                return DropdownButtonFormField<int>(
+                  value: selectedValue,
+                  decoration: const InputDecoration(
+                    labelText: 'Holiday branch',
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: 0,
+                      child: Text('All branches (company-wide)'),
+                    ),
+                    ...dropdownBranches.map(
+                      (branch) => DropdownMenuItem(
+                        value: branch.id,
+                        child: Text(branch.label),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() {
+                    branchSelectionInitialized = true;
+                    branchId = value == null || value == 0 ? null : value;
+                  }),
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Choose a branch for a location-specific holiday. All branches applies it to everyone.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: saving || availableBranches == null
+                  ? null
+                  : () => submit(availableBranches),
+              child: saving
+                  ? const CircularProgressIndicator(strokeWidth: 2)
+                  : const Text('Save Holiday'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

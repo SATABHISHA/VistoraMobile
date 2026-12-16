@@ -8,6 +8,11 @@ final holidayRepositoryProvider = Provider<HolidayRepository>(
   (ref) => HolidayRepository(ref.watch(apiClientProvider)),
 );
 
+final holidayBranchesProvider = FutureProvider<List<HolidayBranch>>((ref) {
+  ref.watch(authControllerProvider.select((state) => state.session?.user.id));
+  return ref.watch(holidayRepositoryProvider).branches();
+});
+
 final holidaysProvider = FutureProvider.family<List<Holiday>, int>((ref, year) {
   ref.watch(authControllerProvider.select((state) => state.session?.user.id));
   return ref.watch(holidayRepositoryProvider).list(year: year);

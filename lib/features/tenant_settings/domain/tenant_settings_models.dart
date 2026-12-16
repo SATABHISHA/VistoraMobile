@@ -13,6 +13,8 @@ class TenantSettings {
     required this.employeeCodePadding,
     required this.geofenceEnabled,
     required this.attendanceHoursVisibleToSelf,
+    this.workingDaysModel = 'five_day',
+    this.customWeekOffDays = const [],
     this.attendanceWorkTypeEnabled = false,
     this.previousAttendanceEnabled = false,
     this.previousAttendanceAutoApprove = false,
@@ -41,6 +43,8 @@ class TenantSettings {
   final int employeeCodePadding;
   final bool geofenceEnabled;
   final bool attendanceHoursVisibleToSelf;
+  final String workingDaysModel;
+  final List<int> customWeekOffDays;
   final bool attendanceWorkTypeEnabled;
   final bool previousAttendanceEnabled;
   final bool previousAttendanceAutoApprove;
@@ -74,6 +78,10 @@ class TenantSettings {
         json['attendance_hours_visible_to_self'] == null ||
         json['attendance_hours_visible_to_self'] == true ||
         asInt(json['attendance_hours_visible_to_self']) == 1,
+    workingDaysModel: json['working_days_model']?.toString() ?? 'five_day',
+    customWeekOffDays: asList(
+      json['custom_week_off_days'],
+    ).map((item) => asInt(item)).where((day) => day >= 0 && day <= 6).toList(),
     attendanceWorkTypeEnabled:
         json['attendance_work_type_enabled'] == true ||
         asInt(json['attendance_work_type_enabled']) == 1,
